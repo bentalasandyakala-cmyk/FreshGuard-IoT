@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FreshGuard IoT — Food Storage Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:       #f7f5f0;
+  --surface:  #ffffff;
+  --surface2: #f2efe9;
+  --surface3: #ebe7df;
+  --border:   #ddd9d0;
+  --border2:  #ccc7bc;
+  --text:     #1c1a16;
+  --text2:    #5c5850;
+  --text3:    #9c9890;
+
+  --safe:     #1a6640;
+  --safe-lt:  #c8ecd6;
+  --safe-md:  #4caf78;
+  --risk:     #a85a00;
+  --risk-lt:  #fde8c8;
+  --risk-md:  #f0922a;
+  --warn:     #9b1d1d;
+  --warn-lt:  #fce0e0;
+  --warn-md:  #e05454;
+
+  --temp-clr: #c0390a;
+  --hum-clr:  #1a5fa8;
+
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'IBM Plex Sans', sans-serif;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+html{font-size:14px;}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  min-height:100vh;
+  line-height:1.5;
+}
+
+/* scrollbar */
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:var(--surface2);}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:10px;}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   TOPBAR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.topbar{
+  background:var(--surface);
+  border-bottom:1px solid var(--border);
+  height:52px;
+  display:flex;
+  align-items:center;
+  padding:0 20px;
+  gap:16px;
+  position:sticky;top:0;z-index:200;
+}
+.logo-wrap{display:flex;align-items:center;gap:10px;margin-right:auto;}
+.logo-icon{
+  width:34px;height:34px;
+  background:var(--safe);
+  border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1rem;
+}
+.logo-text{font-family:var(--mono);font-size:.85rem;font-weight:600;letter-spacing:.5px;}
+.logo-text span{color:var(--safe);}
+.logo-sub{font-family:var(--mono);font-size:.55rem;letter-spacing:3px;color:var(--text3);text-transform:uppercase;margin-top:1px;}
+
+/* IP bar in topbar */
+.ip-bar{display:flex;align-items:center;gap:8px;}
+.ip-label{font-family:var(--mono);font-size:.62rem;color:var(--text3);letter-spacing:2px;text-transform:uppercase;}
+.ip-input{
+  font-family:var(--mono);font-size:.78rem;
+  border:1.5px solid var(--border2);border-radius:7px;
+  padding:5px 10px;background:var(--surface2);color:var(--text);
+  width:145px;outline:none;transition:border-color .2s,background .2s;
+}
+.ip-input:focus{border-color:var(--safe);background:#fff;}
+.ip-input::placeholder{color:var(--text3);}
+
+.btn{
+  font-family:var(--mono);font-size:.72rem;font-weight:500;
+  border:none;border-radius:7px;padding:6px 14px;cursor:pointer;
+  transition:all .15s;display:flex;align-items:center;gap:6px;
+}
+.btn-green{background:var(--safe);color:#fff;}
+.btn-green:hover{background:#155534;}
+.btn-red{background:var(--warn-lt);color:var(--warn);border:1px solid var(--warn-md);}
+.btn-red:hover{background:var(--warn-md);color:#fff;}
+.btn-gray{background:var(--surface2);color:var(--text2);border:1px solid var(--border);}
+.btn-gray:hover{background:var(--surface3);}
+.btn:active{transform:scale(.96);}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none!important;}
+
+.conn-status{
+  font-family:var(--mono);font-size:.65rem;
+  padding:4px 10px;border-radius:20px;border:1px solid;
+  display:flex;align-items:center;gap:5px;
+}
+.conn-status.online{color:var(--safe);background:var(--safe-lt);border-color:var(--safe-md);}
+.conn-status.offline{color:var(--warn);background:var(--warn-lt);border-color:var(--warn-md);}
+.conn-status.connecting{color:var(--risk);background:var(--risk-lt);border-color:var(--risk-md);}
+
+.clock{font-family:var(--mono);font-size:.72rem;color:var(--text2);min-width:68px;text-align:right;}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   MAIN LAYOUT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.main{
+  display:grid;
+  grid-template-columns:1fr 1fr 300px;
+  grid-template-rows:auto auto auto auto;
+  gap:12px;
+  padding:14px;
+  max-width:1400px;
+  margin:0 auto;
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   CARD BASE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:12px;
+  overflow:hidden;
+}
+.card-header{
+  padding:10px 14px 8px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.card-title{
+  font-family:var(--mono);font-size:.6rem;
+  letter-spacing:3px;color:var(--text3);
+  text-transform:uppercase;
+}
+.card-body{padding:14px;}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   STATUS BANNER  (spans 2 cols)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.banner-card{
+  grid-column:1/3;
+  display:flex;align-items:stretch;
+}
+.banner-left{
+  padding:18px 20px;
+  display:flex;align-items:center;gap:16px;
+  flex:1;
+  transition:background .4s;
+}
+.banner-ring{
+  width:64px;height:64px;flex-shrink:0;
+  border-radius:50%;border:3px solid;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.6rem;
+  transition:all .4s;
+}
+.banner-info{}
+.banner-micro{
+  font-family:var(--mono);font-size:.56rem;letter-spacing:3px;
+  color:var(--text3);text-transform:uppercase;margin-bottom:3px;
+}
+.banner-status{
+  font-family:var(--mono);font-size:1.5rem;font-weight:600;
+  letter-spacing:1px;transition:color .3s;
+}
+.banner-desc{font-size:.8rem;color:var(--text2);margin-top:3px;}
+
+.banner-right{
+  display:grid;grid-template-columns:1fr 1fr 1fr;
+  border-left:1px solid var(--border);
+  min-width:280px;
+}
+.bstat{
+  padding:14px 16px;
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;justify-content:center;
+}
+.bstat:last-child{border-right:none;}
+.bstat-lbl{font-family:var(--mono);font-size:.55rem;letter-spacing:2px;color:var(--text3);text-transform:uppercase;margin-bottom:4px;}
+.bstat-val{font-family:var(--mono);font-size:1.3rem;font-weight:600;}
+
+/* status colors */
+.s-safe  .banner-left{background:linear-gradient(135deg,#edfaf3 0%,#fff 60%);}
+.s-safe  .banner-ring{border-color:var(--safe-md);background:var(--safe-lt);}
+.s-safe  .banner-status{color:var(--safe);}
+.s-risk  .banner-left{background:linear-gradient(135deg,#fff8ee 0%,#fff 60%);}
+.s-risk  .banner-ring{border-color:var(--risk-md);background:var(--risk-lt);}
+.s-risk  .banner-status{color:var(--risk);}
+.s-warn  .banner-left{background:linear-gradient(135deg,#fff0f0 0%,#fff 60%);}
+.s-warn  .banner-ring{border-color:var(--warn-md);background:var(--warn-lt);animation:ring-pulse 1s infinite;}
+.s-warn  .banner-status{color:var(--warn);}
+.s-init  .banner-left{background:var(--surface);}
+.s-init  .banner-ring{border-color:var(--border2);background:var(--surface2);}
+.s-init  .banner-status{color:var(--text3);}
+
+@keyframes ring-pulse{
+  0%,100%{box-shadow:0 0 0 0 #e0545440;}
+  50%{box-shadow:0 0 0 8px #e0545408;}
+}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   GAUGE CARDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.gauge-card{}
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;padding:8px 0 0;}
+.gauge-val{
+  font-family:var(--mono);font-size:2.2rem;font-weight:600;
+  margin-top:-4px;line-height:1;
+}
+.gauge-unit{font-family:var(--mono);font-size:.62rem;color:var(--text3);letter-spacing:2px;margin-top:4px;}
+.gauge-bar{
+  width:100%;height:6px;border-radius:3px;
+  background:var(--surface3);margin-top:14px;position:relative;overflow:hidden;
+}
+.gauge-fill{height:100%;border-radius:3px;transition:width .6s cubic-bezier(.4,0,.2,1);}
+.gauge-ticks{
+  display:flex;justify-content:space-between;
+  font-family:var(--mono);font-size:.58rem;color:var(--text3);
+  margin-top:4px;padding:0 2px;
+}
+.gauge-zones{
+  display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;justify-content:center;
+}
+.zone-badge{
+  font-family:var(--mono);font-size:.6rem;padding:2px 8px;
+  border-radius:4px;border:1px solid;
+}
+.zone-safe{color:var(--safe);background:var(--safe-lt);border-color:var(--safe-md);}
+.zone-risk{color:var(--risk);background:var(--risk-lt);border-color:var(--risk-md);}
+.zone-warn{color:var(--warn);background:var(--warn-lt);border-color:var(--warn-md);}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   MINI STATS ROW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.stats-row{
+  grid-column:1/3;
+  display:grid;grid-template-columns:repeat(5,1fr);
+  gap:10px;
+}
+.mini-stat{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:10px;padding:12px 14px;
+}
+.mini-lbl{font-family:var(--mono);font-size:.56rem;letter-spacing:2px;color:var(--text3);text-transform:uppercase;margin-bottom:5px;}
+.mini-val{font-family:var(--mono);font-size:1.25rem;font-weight:600;}
+.mini-sub{font-family:var(--mono);font-size:.6rem;color:var(--text3);margin-top:2px;}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   CHART CARD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.chart-card{grid-column:1/3;}
+.chart-legend{display:flex;gap:14px;}
+.leg-item{display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:.65rem;color:var(--text2);}
+.leg-dot{width:8px;height:8px;border-radius:50%;}
+.chart-tabs{display:flex;gap:2px;}
+.chart-tab{
+  font-family:var(--mono);font-size:.6rem;
+  padding:3px 8px;border-radius:5px;border:1px solid var(--border);
+  background:none;cursor:pointer;color:var(--text3);transition:all .15s;
+}
+.chart-tab.active{background:var(--surface2);color:var(--text);border-color:var(--border2);}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   RIGHT PANEL  (col 3, spans all)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.right-panel{
+  grid-column:3;grid-row:1/6;
+  display:flex;flex-direction:column;gap:10px;
+}
+
+/* Threshold table */
+.thr-table{width:100%;}
+.thr-row2{display:grid;grid-template-columns:auto 1fr 1fr;gap:0;}
+.thr-cell{
+  padding:8px 10px;
+  font-family:var(--mono);font-size:.7rem;
+  border-bottom:1px solid var(--border);
+}
+.thr-cell:first-child{color:var(--text3);font-size:.6rem;letter-spacing:1px;}
+.thr-head{background:var(--surface2);font-family:var(--mono);font-size:.58rem;letter-spacing:2px;color:var(--text3);text-transform:uppercase;}
+.thr-safe{color:var(--safe);font-weight:500;}
+.thr-risk{color:var(--risk);font-weight:500;}
+.thr-warn{color:var(--warn);font-weight:500;}
+
+/* Tips box */
+.tips-item{
+  display:flex;gap:8px;align-items:flex-start;
+  padding:7px 0;border-bottom:1px solid var(--border);
+  font-size:.78rem;color:var(--text2);line-height:1.4;
+}
+.tips-item:last-child{border-bottom:none;}
+.tips-dot{width:6px;height:6px;border-radius:50%;margin-top:5px;flex-shrink:0;}
+
+/* Event log */
+.event-log{
+  font-family:var(--mono);font-size:.68rem;
+  height:160px;overflow-y:auto;
+  background:var(--surface2);border-radius:6px;padding:8px;
+}
+.log-line{
+  padding:2px 0;border-bottom:1px solid var(--border);
+  display:flex;gap:8px;line-height:1.5;
+}
+.log-line:last-child{border-bottom:none;}
+.log-time{color:var(--text3);flex-shrink:0;}
+.log-safe{color:var(--safe);}
+.log-risk{color:var(--risk);}
+.log-warn{color:var(--warn);}
+.log-info{color:var(--text2);}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   HISTORY TABLE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.hist-card{grid-column:1/3;}
+.hist-table{width:100%;border-collapse:collapse;}
+.hist-table th{
+  font-family:var(--mono);font-size:.58rem;letter-spacing:2px;
+  color:var(--text3);text-transform:uppercase;
+  padding:6px 10px;text-align:left;
+  background:var(--surface2);border-bottom:1px solid var(--border);
+  font-weight:400;
+}
+.hist-table td{
+  font-family:var(--mono);font-size:.72rem;
+  padding:5px 10px;border-bottom:1px solid var(--border);color:var(--text2);
+}
+.hist-table tr:last-child td{border-bottom:none;}
+.hist-table tr:hover td{background:var(--surface2);}
+.htag{
+  display:inline-block;padding:1px 7px;border-radius:4px;
+  font-size:.6rem;border:1px solid;
+}
+.htag-safe{color:var(--safe);background:var(--safe-lt);border-color:var(--safe-md);}
+.htag-risk{color:var(--risk);background:var(--risk-lt);border-color:var(--risk-md);}
+.htag-warn{color:var(--warn);background:var(--warn-lt);border-color:var(--warn-md);}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   TOGGLE SWITCH
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.toggle-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:7px 0;border-bottom:1px solid var(--border);
+}
+.toggle-row:last-child{border-bottom:none;}
+.toggle-lbl{
+  display:flex;align-items:center;gap:7px;
+  font-family:var(--mono);font-size:.7rem;color:var(--text2);
+}
+.tg-dot{width:8px;height:8px;border-radius:50%;}
+.toggle{
+  position:relative;width:34px;height:18px;
+  cursor:pointer;
+}
+.toggle input{opacity:0;width:0;height:0;}
+.toggle-slider{
+  position:absolute;top:0;left:0;right:0;bottom:0;
+  background:var(--border2);border-radius:18px;
+  transition:.25s;
+}
+.toggle-slider:before{
+  content:'';position:absolute;
+  width:12px;height:12px;bottom:3px;left:3px;
+  background:#fff;border-radius:50%;transition:.25s;
+}
+.toggle input:checked+.toggle-slider{background:var(--safe);}
+.toggle input:checked+.toggle-slider:before{transform:translateX(16px);}
+
+/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   MISC
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+.sep{width:100%;height:1px;background:var(--border);margin:8px 0;}
+.badge-refresh{
+  font-family:var(--mono);font-size:.58rem;color:var(--text3);
+  display:flex;align-items:center;gap:4px;
+}
+.pulse-dot{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--safe-md);animation:pulse-anim 2s infinite;
+}
+@keyframes pulse-anim{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.4;transform:scale(.7);}}
+.no-data{
+  font-family:var(--mono);font-size:.7rem;color:var(--text3);
+  text-align:center;padding:20px;
+}
+
+/* anim */
+.fade-in{animation:fadeIn .3s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+
+footer{
+  grid-column:1/-1;
+  text-align:center;
+  font-family:var(--mono);font-size:.58rem;color:var(--text3);
+  padding:8px 0 16px;
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════
+     TOPBAR
+═══════════════════════════════════════════ -->
+<div class="topbar">
+  <div class="logo-wrap">
+    <div class="logo-icon">🌿</div>
+    <div>
+      <div class="logo-text">Fresh<span>Guard</span> IoT</div>
+      <div class="logo-sub">Food Storage Monitor</div>
+    </div>
+  </div>
+
+  <div class="ip-bar">
+    <span class="ip-label">IP ESP32</span>
+    <input class="ip-input" id="ip-input" type="text" placeholder="192.168.x.x" autocomplete="off" spellcheck="false">
+    <button class="btn btn-green" id="btn-connect" onclick="doConnect()">▶ CONNECT</button>
+    <button class="btn btn-red"   id="btn-stop"    onclick="doStop()" disabled>■ STOP</button>
+  </div>
+
+  <div class="conn-status offline" id="conn-pill">● DISCONNECTED</div>
+  <div class="clock" id="clock">--:--:--</div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     MAIN GRID
+═══════════════════════════════════════════ -->
+<div class="main">
+
+  <!-- ── BANNER STATUS ── (col 1-2) -->
+  <div class="card banner-card s-init" id="banner-card">
+    <div class="banner-left">
+      <div class="banner-ring" id="b-ring">⏳</div>
+      <div class="banner-info">
+        <div class="banner-micro">STATUS PENYIMPANAN MAKANAN</div>
+        <div class="banner-status" id="b-status">MENUNGGU KONEKSI</div>
+        <div class="banner-desc"  id="b-desc">Masukkan IP ESP32 lalu klik CONNECT.</div>
+        <div style="font-family:var(--mono);font-size:.6rem;color:var(--text3);margin-top:6px;" id="b-time">—</div>
+      </div>
+    </div>
+    <div class="banner-right">
+      <div class="bstat">
+        <div class="bstat-lbl">Suhu</div>
+        <div class="bstat-val" id="bv-temp" style="color:var(--temp-clr)">--.-°C</div>
+      </div>
+      <div class="bstat">
+        <div class="bstat-lbl">Kelembapan</div>
+        <div class="bstat-val" id="bv-hum" style="color:var(--hum-clr)">--%</div>
+      </div>
+      <div class="bstat">
+        <div class="bstat-lbl">Update</div>
+        <div class="bstat-val" id="bv-uptime" style="color:var(--text2);font-size:.9rem;">0s</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT PANEL ── -->
+  <div class="right-panel">
+
+    <!-- Threshold Reference -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Batas Kondisi</span>
+      </div>
+      <div class="card-body" style="padding:10px 14px 12px;">
+        <table class="thr-table">
+          <thead>
+            <tr>
+              <th class="thr-cell thr-head"></th>
+              <th class="thr-cell thr-head">Suhu</th>
+              <th class="thr-cell thr-head">Kelembapan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="thr-cell thr-safe">SAFE</td>
+              <td class="thr-cell">≤ 32°C</td>
+              <td class="thr-cell">≤ 75%</td>
+            </tr>
+            <tr>
+              <td class="thr-cell thr-risk">RISK</td>
+              <td class="thr-cell">≤ 35°C</td>
+              <td class="thr-cell">≤ 85%</td>
+            </tr>
+            <tr>
+              <td class="thr-cell thr-warn" style="border-bottom:none">WARNING</td>
+              <td class="thr-cell" style="border-bottom:none">> 35°C</td>
+              <td class="thr-cell" style="border-bottom:none">> 85%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Notifikasi toggle -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Notifikasi Browser</span>
+      </div>
+      <div class="card-body" style="padding:8px 14px 10px;">
+        <div class="toggle-row">
+          <div class="toggle-lbl"><div class="tg-dot" style="background:var(--risk-md)"></div>Alert Risiko</div>
+          <label class="toggle"><input type="checkbox" id="notif-risk" checked><div class="toggle-slider"></div></label>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-lbl"><div class="tg-dot" style="background:var(--warn-md)"></div>Alert Bahaya</div>
+          <label class="toggle"><input type="checkbox" id="notif-warn" checked><div class="toggle-slider"></div></label>
+        </div>
+        <div class="toggle-row">
+          <div class="toggle-lbl"><div class="tg-dot" style="background:var(--safe-md)"></div>Auto Refresh</div>
+          <label class="toggle"><input type="checkbox" id="auto-refresh" checked><div class="toggle-slider"></div></label>
+        </div>
+        <div style="margin-top:10px;">
+          <button class="btn btn-gray" style="width:100%;justify-content:center;" onclick="testNotif()">🔔 Test Notifikasi</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tips Rekomendasi -->
+    <div class="card" style="flex:1;">
+      <div class="card-header">
+        <span class="card-title">🥬 Rekomendasi Pangan</span>
+      </div>
+      <div class="card-body" style="padding:10px 14px;" id="tips-wrap">
+        <div class="tips-item">
+          <div class="tips-dot" style="background:var(--text3)"></div>
+          <span>Menunggu data sensor untuk menampilkan rekomendasi...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Event Log -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Event Log</span>
+        <button class="btn btn-gray" style="padding:2px 8px;font-size:.58rem;" onclick="clearLog()">Hapus</button>
+      </div>
+      <div class="card-body" style="padding:8px;">
+        <div class="event-log" id="event-log">
+          <div class="log-line"><span class="log-time">--:--:--</span><span class="log-info">Dashboard siap. Masukkan IP ESP32 lalu klik CONNECT.</span></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /right-panel -->
+
+  <!-- ── GAUGE SUHU ── -->
+  <div class="card gauge-card">
+    <div class="card-header">
+      <span class="card-title">Suhu Ruang</span>
+      <div class="badge-refresh" id="temp-refresh"></div>
+    </div>
+    <div class="card-body">
+      <div class="gauge-wrap">
+        <svg id="svg-temp" width="180" height="120" viewBox="0 0 180 120"></svg>
+        <div class="gauge-val" id="g-temp" style="color:var(--temp-clr)">--.-</div>
+        <div class="gauge-unit">°C — TEMPERATURE</div>
+        <div class="gauge-bar">
+          <div class="gauge-fill" id="gf-temp" style="background:var(--temp-clr);width:0%"></div>
+        </div>
+        <div class="gauge-ticks">
+          <span>15°</span><span>20°</span><span>25°</span><span>30°</span><span>35°</span><span>40°</span><span>45°</span>
+        </div>
+        <div class="gauge-zones">
+          <span class="zone-badge zone-safe">SAFE ≤32°</span>
+          <span class="zone-badge zone-risk">RISK ≤35°</span>
+          <span class="zone-badge zone-warn">WARN >35°</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── GAUGE KELEMBAPAN ── -->
+  <div class="card gauge-card">
+    <div class="card-header">
+      <span class="card-title">Kelembapan</span>
+      <div class="badge-refresh" id="hum-refresh"></div>
+    </div>
+    <div class="card-body">
+      <div class="gauge-wrap">
+        <svg id="svg-hum" width="180" height="120" viewBox="0 0 180 120"></svg>
+        <div class="gauge-val" id="g-hum" style="color:var(--hum-clr)">--</div>
+        <div class="gauge-unit">% — HUMIDITY</div>
+        <div class="gauge-bar">
+          <div class="gauge-fill" id="gf-hum" style="background:var(--hum-clr);width:0%"></div>
+        </div>
+        <div class="gauge-ticks">
+          <span>30%</span><span>40%</span><span>55%</span><span>65%</span><span>75%</span><span>85%</span><span>100%</span>
+        </div>
+        <div class="gauge-zones">
+          <span class="zone-badge zone-safe">SAFE ≤75%</span>
+          <span class="zone-badge zone-risk">RISK ≤85%</span>
+          <span class="zone-badge zone-warn">WARN >85%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MINI STATS ── (col 1-2) -->
+  <div class="stats-row">
+    <div class="mini-stat">
+      <div class="mini-lbl">Suhu Tertinggi</div>
+      <div class="mini-val" id="ms-maxtemp" style="color:var(--temp-clr)">--.-°</div>
+      <div class="mini-sub">Sesi ini</div>
+    </div>
+    <div class="mini-stat">
+      <div class="mini-lbl">Suhu Terendah</div>
+      <div class="mini-val" id="ms-mintemp" style="color:var(--hum-clr)">--.-°</div>
+      <div class="mini-sub">Sesi ini</div>
+    </div>
+    <div class="mini-stat">
+      <div class="mini-lbl">Data Poin</div>
+      <div class="mini-val" id="ms-pts" style="color:var(--safe)">0</div>
+      <div class="mini-sub">Max 40 (buffer)</div>
+    </div>
+    <div class="mini-stat">
+      <div class="mini-lbl">Total Baca</div>
+      <div class="mini-val" id="ms-total" style="color:var(--text2)">0</div>
+      <div class="mini-sub">Sejak connect</div>
+    </div>
+    <div class="mini-stat">
+      <div class="mini-lbl">Status WiFi ESP32</div>
+      <div class="mini-val" id="ms-wifi" style="color:var(--text3);font-size:.9rem">—</div>
+      <div class="mini-sub">Koneksi ESP ke router</div>
+    </div>
+  </div>
+
+  <!-- ── CHART RIWAYAT ── (col 1-2) -->
+  <div class="card chart-card">
+    <div class="card-header">
+      <span class="card-title">Grafik Riwayat Sensor</span>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div class="chart-legend">
+          <div class="leg-item"><div class="leg-dot" style="background:var(--temp-clr)"></div>Suhu °C</div>
+          <div class="leg-item"><div class="leg-dot" style="background:var(--hum-clr)"></div>Kelembapan %</div>
+        </div>
+        <div class="chart-tabs">
+          <button class="chart-tab active" id="tab-both"  onclick="setChartMode('both')">Semua</button>
+          <button class="chart-tab"        id="tab-temp"  onclick="setChartMode('temp')">Suhu</button>
+          <button class="chart-tab"        id="tab-hum"   onclick="setChartMode('hum')">Hum</button>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <canvas id="chart" height="65"></canvas>
+    </div>
+  </div>
+
+  <!-- ── HISTORY TABLE ── (col 1-2) -->
+  <div class="card hist-card">
+    <div class="card-header">
+      <span class="card-title">Riwayat 40 Data Terakhir</span>
+      <button class="btn btn-gray" style="padding:3px 10px;font-size:.6rem;" onclick="exportCSV()">⬇ Export CSV</button>
+    </div>
+    <div class="card-body" style="padding:0;max-height:220px;overflow-y:auto;">
+      <table class="hist-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Waktu</th>
+            <th>Suhu (°C)</th>
+            <th>Kelembapan (%)</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="hist-tbody">
+          <tr><td colspan="5" class="no-data">Belum ada data — sambungkan ESP32 terlebih dahulu.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>FRESHGUARD IoT &mdash; ESP32 + DHT22 &mdash; 2025 &mdash; Real-Time Food Storage Monitor</footer>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════════════════
+let ESP_IP      = '';
+let fetchTimer  = null;
+let totalReads  = 0;
+let prevStatus  = '';
+let uptimeStart = null;
+let chartMode   = 'both';
+let chart;
+
+const TIPS = {
+  SAFE: [
+    "Suhu dan kelembapan masih berada pada rentang aman untuk penyimpanan pangan kering.",
+    "Beras, tepung, gula, garam, kopi, teh, dan mie instan dapat disimpan dengan kualitas yang tetap terjaga.",
+    "Biskuit, kerupuk, sereal, serta makanan ringan kemasan masih terlindungi dari risiko penyerapan uap air berlebih.",
+    "Kemasan produk masih dalam kondisi ideal dan risiko kerusakan akibat lingkungan relatif rendah.",
+    "Pastikan seluruh produk tetap tersimpan dalam wadah atau kemasan yang tertutup rapat.",
+    "Lakukan pemeriksaan rutin terhadap tanggal kedaluwarsa dan kondisi fisik kemasan.",
+    "Susun produk menggunakan metode FIFO (First In First Out) agar produk lama digunakan lebih dahulu.",
+    "Pertahankan kondisi ruang penyimpanan agar tetap bersih, kering, dan memiliki sirkulasi udara yang baik."
+  ],
+  RISK: [
+    "Kondisi lingkungan mulai mendekati batas yang dapat menurunkan kualitas pangan kering.",
+    "Beras, tepung, bumbu bubuk, dan kacang-kacangan berpotensi mulai menyerap kelembapan dari udara.",
+    "Biskuit, kerupuk, sereal, dan makanan ringan dapat mulai kehilangan tekstur renyahnya.",
+    "Periksa adanya tanda penggumpalan pada tepung, susu bubuk, kopi bubuk, atau bumbu instan.",
+    "Pastikan tidak terdapat kemasan yang terbuka, bocor, atau rusak akibat penyimpanan.",
+    "Tingkatkan ventilasi ruangan untuk membantu menurunkan suhu dan kelembapan.",
+    "Hindari penempatan produk di dekat sumber panas atau paparan sinar matahari langsung.",
+    "Lakukan pemeriksaan lebih sering pada produk yang telah disimpan dalam jangka waktu lama."
+  ],
+  WARNING: [
+    "⚠ Suhu atau kelembapan telah melewati batas aman penyimpanan pangan kering.",
+    "⚠ Risiko pertumbuhan jamur, bakteri tertentu, serta hama gudang meningkat secara signifikan.",
+    "⚠ Beras, tepung, jagung, kacang-kacangan, dan biji-bijian perlu segera diperiksa sebelum digunakan.",
+    "⚠ Produk kemasan seperti biskuit, kerupuk, sereal, dan makanan ringan berpotensi mengalami penurunan mutu.",
+    "⚠ Periksa adanya perubahan warna, aroma, tekstur, atau tanda kerusakan pada kemasan.",
+    "⚠ Segera pindahkan stok ke lokasi yang lebih sejuk dan memiliki kelembapan lebih rendah.",
+    "⚠ Lakukan pemisahan terhadap produk yang dicurigai mengalami kerusakan atau kontaminasi.",
+    "⚠ Evaluasi sistem ventilasi dan kondisi ruang penyimpanan untuk mencegah kerugian yang lebih besar."
+  ],
+  INIT:    ["Menunggu data sensor..."],
+  ERROR:   ["Sensor DHT22 tidak terbaca — periksa koneksi kabel ke ESP32."]
+};
+const META = {
+  SAFE:    { cls:'s-safe', icon:'✅', label:'KONDISI AMAN',       desc:'Suhu & kelembapan ideal untuk penyimpanan bahan makanan.',            tipColor:'var(--safe)'  },
+  RISK:    { cls:'s-risk', icon:'⚠️', label:'PERLU PERHATIAN',   desc:'Mulai melewati batas aman. Periksa ventilasi dan pendingin.',          tipColor:'var(--risk)'  },
+  WARNING: { cls:'s-warn', icon:'🔴', label:'BAHAYA — TINDAKAN!', desc:'Kondisi berbahaya! Segera pindahkan atau dinginkan bahan makanan.',    tipColor:'var(--warn)'  },
+  INIT:    { cls:'s-init', icon:'⏳', label:'MENUNGGU DATA',      desc:'Sensor sedang diinisialisasi...',                                      tipColor:'var(--text3)' },
+  ERROR:   { cls:'s-warn', icon:'❌', label:'SENSOR ERROR',       desc:'DHT22 tidak merespons. Periksa sambungan hardware.',                  tipColor:'var(--warn)'  }
+};
+
+// ════════════════════════════════════════════════════════
+// CLOCK
+// ════════════════════════════════════════════════════════
+function updateClock(){
+  const n = new Date();
+  const pad = v => String(v).padStart(2,'0');
+  document.getElementById('clock').textContent =
+    pad(n.getHours())+':'+pad(n.getMinutes())+':'+pad(n.getSeconds())+' WIB';
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ════════════════════════════════════════════════════════
+// CONNECT / STOP
+// ════════════════════════════════════════════════════════
+function doConnect(){
+  const raw = document.getElementById('ip-input').value.trim();
+  if(!raw){ flashInput(); return; }
+  ESP_IP      = raw.startsWith('http') ? raw : 'http://'+raw;
+  totalReads  = 0;
+  uptimeStart = Date.now();
+  prevStatus  = '';
+  document.getElementById('btn-connect').disabled = true;
+  document.getElementById('btn-stop').disabled    = false;
+  setPill('connecting','● CONNECTING...');
+  addLog('info','Mencoba koneksi ke '+raw+'...');
+  initChart();
+  fetchData();
+  fetchTimer = setInterval(()=>{
+    if(document.getElementById('auto-refresh').checked) fetchData();
+  }, 3000);
+}
+
+function doStop(){
+  clearInterval(fetchTimer); fetchTimer = null;
+  ESP_IP = '';
+  document.getElementById('btn-connect').disabled = false;
+  document.getElementById('btn-stop').disabled    = true;
+  setPill('offline','● DISCONNECTED');
+  addLog('info','Koneksi dihentikan.');
+  setStatus('INIT');
+}
+
+document.getElementById('ip-input').addEventListener('keydown', e=>{
+  if(e.key==='Enter') doConnect();
+});
+
+function flashInput(){
+  const el = document.getElementById('ip-input');
+  el.style.borderColor = 'var(--warn-md)';
+  setTimeout(()=>el.style.borderColor='',800);
+}
+
+function setPill(cls, txt){
+  const p = document.getElementById('conn-pill');
+  p.className = 'conn-status '+cls;
+  p.textContent = txt;
+}
+
+// ════════════════════════════════════════════════════════
+// FETCH
+// ════════════════════════════════════════════════════════
+async function fetchData(){
+  try {
+    const res = await fetch(ESP_IP+'/data',{ signal: AbortSignal.timeout(4000) });
+    const d   = await res.json();
+    totalReads++;
+    setPill('online','● ONLINE');
+    updateUI(d);
+  } catch(e){
+    setPill('offline','● TIMEOUT');
+    addLog('warn','Gagal membaca data dari ESP32.');
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// UPDATE UI
+// ════════════════════════════════════════════════════════
+function updateUI(d){
+  const m  = META[d.status] || META.INIT;
+  const now = new Date();
+  const ts  = now.toTimeString().slice(0,8);
+
+  // banner
+  setStatus(d.status);
+  document.getElementById('b-status').textContent = m.label;
+  document.getElementById('b-desc').textContent   = m.desc;
+  document.getElementById('b-ring').textContent   = m.icon;
+  document.getElementById('b-time').textContent   = 'Terakhir update: '+ts;
+  document.getElementById('bv-temp').textContent  = d.temp.toFixed(1)+'°C';
+  document.getElementById('bv-hum').textContent   = Math.round(d.hum)+'%';
+  if(uptimeStart){
+    const sec = Math.round((Date.now()-uptimeStart)/1000);
+    document.getElementById('bv-uptime').textContent = sec<60 ? sec+'s' : Math.round(sec/60)+'m '+sec%60+'s';
+  }
+
+  // gauges
+  drawArcGauge('svg-temp', d.temp, 15, 45, '#c0390a');
+  drawArcGauge('svg-hum',  d.hum,  30, 100,'#1a5fa8');
+  document.getElementById('g-temp').textContent = d.temp.toFixed(1);
+  document.getElementById('g-hum').textContent  = Math.round(d.hum);
+  const tPct = Math.min(100,Math.max(0,(d.temp-15)/(45-15)*100));
+  const hPct = Math.min(100,Math.max(0,(d.hum -30)/(100-30)*100));
+  document.getElementById('gf-temp').style.width = tPct+'%';
+  document.getElementById('gf-hum').style.width  = hPct+'%';
+
+  // mini stats
+  document.getElementById('ms-maxtemp').textContent = d.maxTemp.toFixed(1)+'°';
+  document.getElementById('ms-mintemp').textContent = d.minTemp.toFixed(1)+'°';
+  document.getElementById('ms-total').textContent   = totalReads;
+  document.getElementById('ms-wifi').textContent    = d.wifi ? '✅ Terhubung' : '❌ Offline';
+  document.getElementById('ms-wifi').style.color    = d.wifi ? 'var(--safe)' : 'var(--warn)';
+
+  // chart
+  if(d.history && d.history.length>0){
+    document.getElementById('ms-pts').textContent = d.history.length;
+    chart.data.labels            = d.history.map(h=>h.t);
+    chart.data.datasets[0].data = d.history.map(h=>h.temp);
+    chart.data.datasets[1].data = d.history.map(h=>h.hum);
+    chart.update('none');
+    updateHistTable(d.history, d.status);
+  }
+
+  // tips
+  const tips = TIPS[d.status]||['Menunggu data sensor...'];
+  document.getElementById('tips-wrap').innerHTML = tips.map(t=>
+    `<div class="tips-item fade-in">
+       <div class="tips-dot" style="background:${m.tipColor}"></div>
+       <span>${t}</span>
+     </div>`
+  ).join('');
+
+  // log only on status change
+  if(d.status !== prevStatus){
+    prevStatus = d.status;
+    const cls = d.status==='SAFE'?'log-safe': d.status==='WARNING'?'log-warn':'log-risk';
+    addLog(d.status==='SAFE'?'safe':d.status==='WARNING'?'warn':'risk',
+      `Status berubah → ${m.label} (T:${d.temp.toFixed(1)}°C H:${Math.round(d.hum)}%)`);
+    if(d.status==='RISK'   && document.getElementById('notif-risk').checked) sendNotif('FreshGuard — Perlu Perhatian',`Suhu ${d.temp.toFixed(1)}°C / Hum ${Math.round(d.hum)}%`);
+    if(d.status==='WARNING'&& document.getElementById('notif-warn').checked) sendNotif('⚠ FreshGuard — BAHAYA!',`Suhu ${d.temp.toFixed(1)}°C / Hum ${Math.round(d.hum)}% — Ambil tindakan segera!`);
+  }
+}
+
+// ════════════════════════════════════════════════════════
+// STATUS BANNER CLASS
+// ════════════════════════════════════════════════════════
+function setStatus(s){
+  const bc = document.getElementById('banner-card');
+  bc.className = 'card banner-card '+(
+    s==='SAFE'?'s-safe':s==='RISK'?'s-risk':s==='WARNING'?'s-warn':'s-init'
+  );
+}
+
+// ════════════════════════════════════════════════════════
+// ARC GAUGE SVG
+// ════════════════════════════════════════════════════════
+function drawArcGauge(id, val, min, max, color){
+  const svg = document.getElementById(id);
+  const cx=90, cy=88, r=68;
+  const toRad=d=>d*Math.PI/180;
+  const pt=(deg)=>({x:cx+r*Math.cos(toRad(deg-90)),y:cy+r*Math.sin(toRad(deg-90))});
+  const arc=(f,t,rad)=>{
+    const s=pt(f),e=pt(t),lg=(t-f)>180?1:0;
+    return `M${s.x.toFixed(2)},${s.y.toFixed(2)} A${rad},${rad} 0 ${lg} 1 ${e.x.toFixed(2)},${e.y.toFixed(2)}`;
+  };
+  const pct=Math.min(1,Math.max(0,(val-min)/(max-min)));
+  const S=-140, SW=280;
+  const safeP=(id.includes('temp')?(32-min):(75-min))/(max-min);
+  const riskP=(id.includes('temp')?(35-min):(85-min))/(max-min);
+  svg.innerHTML=`
+    <path d="${arc(S,S+SW,r)}" fill="none" stroke="#e8e5df" stroke-width="12" stroke-linecap="round"/>
+    <path d="${arc(S,S+safeP*SW,r)}" fill="none" stroke="#a8d8b8" stroke-width="12" stroke-linecap="round"/>
+    <path d="${arc(S+safeP*SW,S+riskP*SW,r)}" fill="none" stroke="#f4c085" stroke-width="12" stroke-linecap="round"/>
+    <path d="${arc(S+riskP*SW,S+SW,r)}" fill="none" stroke="#e8a0a0" stroke-width="12" stroke-linecap="round"/>
+    <path d="${arc(S,S+pct*SW,r)}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round"/>
+    <line x1="${cx}" y1="${cy}"
+          x2="${(cx+52*Math.cos(toRad((S+pct*SW)-90))).toFixed(2)}"
+          y2="${(cy+52*Math.sin(toRad((S+pct*SW)-90))).toFixed(2)}"
+          stroke="${color}" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="${cx}" cy="${cy}" r="6" fill="${color}"/>
+    <circle cx="${cx}" cy="${cy}" r="3" fill="white"/>
+  `;
+}
+
+// ════════════════════════════════════════════════════════
+// CHART
+// ════════════════════════════════════════════════════════
+function initChart(){
+  if(chart){ chart.destroy(); }
+  const ctx = document.getElementById('chart').getContext('2d');
+  chart = new Chart(ctx,{
+    type:'line',
+    data:{
+      labels:[],
+      datasets:[
+        { label:'Suhu °C', data:[], borderColor:'#c0390a', backgroundColor:'rgba(192,57,10,.07)',
+          fill:true, tension:.4, pointRadius:0, borderWidth:1.5 },
+        { label:'Kelembapan %', data:[], borderColor:'#1a5fa8', backgroundColor:'rgba(26,95,168,.07)',
+          fill:true, tension:.4, pointRadius:0, borderWidth:1.5 }
+      ]
+    },
+    options:{
+      responsive:true, animation:false,
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          backgroundColor:'#fff', borderColor:'#ddd9d0', borderWidth:1,
+          titleColor:'#9c9890', bodyColor:'#1c1a16',
+          titleFont:{family:"'IBM Plex Mono',monospace",size:10},
+          bodyFont: {family:"'IBM Plex Mono',monospace",size:11}
+        }
+      },
+      scales:{
+        x:{ ticks:{color:'#9c9890',font:{family:"'IBM Plex Mono',monospace",size:9},maxRotation:0,maxTicksLimit:8},
+            grid:{color:'#edeae4'} },
+        y:{ min:20,max:100,
+            ticks:{color:'#9c9890',font:{family:"'IBM Plex Mono',monospace",size:9}},
+            grid:{color:'#edeae4'} }
+      }
+    }
+  });
+}
+
+function setChartMode(m){
+  chartMode = m;
+  ['both','temp','hum'].forEach(id=>{
+    document.getElementById('tab-'+id).classList.toggle('active', id===m);
+  });
+  if(!chart) return;
+  chart.data.datasets[0].hidden = (m==='hum');
+  chart.data.datasets[1].hidden = (m==='temp');
+  chart.update('none');
+}
+
+// ════════════════════════════════════════════════════════
+// HISTORY TABLE
+// ════════════════════════════════════════════════════════
+function updateHistTable(history, curStatus){
+  const tbody = document.getElementById('hist-tbody');
+  const rows = [...history].reverse().map((h,i)=>{
+    const s = getStatusForRow(h.temp, h.hum);
+    const tagCls = s==='SAFE'?'htag-safe':s==='RISK'?'htag-risk':'htag-warn';
+    return `<tr class="fade-in">
+      <td>${history.length-i}</td>
+      <td>${h.t}</td>
+      <td style="color:var(--temp-clr)">${parseFloat(h.temp).toFixed(1)}</td>
+      <td style="color:var(--hum-clr)">${Math.round(h.hum)}</td>
+      <td><span class="htag ${tagCls}">${s}</span></td>
+    </tr>`;
+  }).join('');
+  tbody.innerHTML = rows || `<tr><td colspan="5" class="no-data">Belum ada data.</td></tr>`;
+}
+
+function getStatusForRow(t,h){
+  if(t<=32 && h<=75) return 'SAFE';
+  if(t<=35 && h<=85) return 'RISK';
+  return 'WARNING';
+}
+
+// ════════════════════════════════════════════════════════
+// EVENT LOG
+// ════════════════════════════════════════════════════════
+function addLog(type, msg){
+  const log = document.getElementById('event-log');
+  const t = new Date().toTimeString().slice(0,8);
+  const cls = type==='safe'?'log-safe':type==='warn'?'log-warn':type==='risk'?'log-risk':'log-info';
+  const div = document.createElement('div');
+  div.className = 'log-line fade-in';
+  div.innerHTML = `<span class="log-time">${t}</span><span class="${cls}">${msg}</span>`;
+  log.prepend(div);
+  // keep max 50 lines
+  while(log.children.length > 50) log.removeChild(log.lastChild);
+}
+function clearLog(){
+  document.getElementById('event-log').innerHTML =
+    '<div class="log-line"><span class="log-time">--:--:--</span><span class="log-info">Log dibersihkan.</span></div>';
+}
+
+// ════════════════════════════════════════════════════════
+// NOTIFIKASI BROWSER
+// ════════════════════════════════════════════════════════
+function sendNotif(title, body){
+  if(!('Notification' in window)) return;
+  if(Notification.permission==='granted'){
+    new Notification(title,{body, icon:'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><text y=%2228%22 font-size=%2228%22>🌿</text></svg>'});
+  } else if(Notification.permission!=='denied'){
+    Notification.requestPermission().then(p=>{if(p==='granted') sendNotif(title,body);});
+  }
+}
+function testNotif(){
+  Notification.requestPermission().then(p=>{
+    if(p==='granted'){
+      sendNotif('FreshGuard — Test ✅','Notifikasi browser berfungsi dengan baik!');
+      addLog('info','Test notifikasi terkirim.');
+    } else {
+      addLog('warn','Izin notifikasi ditolak oleh browser.');
+    }
+  });
+}
+
+// ════════════════════════════════════════════════════════
+// EXPORT CSV
+// ════════════════════════════════════════════════════════
+function exportCSV(){
+  if(!chart || !chart.data.labels.length){ addLog('warn','Tidak ada data untuk diekspor.'); return; }
+  const rows = ['#,Waktu,Suhu (C),Kelembapan (%),Status'];
+  chart.data.labels.forEach((t,i)=>{
+    const temp = chart.data.datasets[0].data[i];
+    const hum  = chart.data.datasets[1].data[i];
+    const s    = getStatusForRow(temp, hum);
+    rows.push(`${i+1},${t},${temp},${hum},${s}`);
+  });
+  const blob = new Blob([rows.join('\n')],{type:'text/csv'});
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = 'freshguard_'+new Date().toISOString().slice(0,19).replace(/:/g,'-')+'.csv';
+  a.click();
+  addLog('info','Data diekspor ke CSV.');
+}
+
+// init chart once on load so it's visible
+initChart();
+</script>
+</body>
+</html>
